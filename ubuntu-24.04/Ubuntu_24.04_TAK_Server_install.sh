@@ -154,7 +154,10 @@ echo "=========================================="
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 # Look for TAK Server DEB file in script directory
-DEBFILE=$(find "$SCRIPT_DIR" -maxdepth 1 \( -name "takserver_*.deb" -o -name "TAKSERVER_*.deb" -o -name "takserver*.deb" \) | head -n 1)
+# Only the full package (takserver_<ver>_all.deb) brings in PostgreSQL and the database. The split packages
+# (takserver-core, takserver-database, takserver-fed-hub) also start with "takserver", so never match them here:
+# takserver-core alone installs a server with no database.
+DEBFILE=$(find "$SCRIPT_DIR" -maxdepth 1 \( -name "takserver_*.deb" -o -name "TAKSERVER_*.deb" \) | sort | head -n 1)
 
 if [ -z "$DEBFILE" ]; then
     echo "ERROR: TAK Server DEB file not found!"
@@ -304,16 +307,21 @@ echo "=========================================="
 
 # Configure UFW firewall
 # 22 = SSH/SFTP, 8089 = TLS client traffic, 8443 = WebTAK/HTTPS, 8446 = certificate enrollment
-echo "Configuring UFW firewall..."
-ufw allow 22/tcp
-ufw allow 8089/tcp
-ufw allow 8443/tcp
-ufw allow 8446/tcp
+# Set SKIP_UFW=1 to leave the firewall alone (for hosts that manage their own firewall).
+if [ "${SKIP_UFW:-0}" = "1" ]; then
+    echo "SKIP_UFW=1: leaving the firewall unchanged. Make sure TCP 8089, 8443 and 8446 are reachable."
+else
+    echo "Configuring UFW firewall..."
+    ufw allow 22/tcp
+    ufw allow 8089/tcp
+    ufw allow 8443/tcp
+    ufw allow 8446/tcp
 
-# Enable UFW
-ufw --force enable
+    # Enable UFW
+    ufw --force enable
 
-echo "✓ Firewall configured"
+    echo "✓ Firewall configured"
+fi
 
 echo ""
 echo "=========================================="
@@ -338,8 +346,18 @@ while [ "$CERT_INFO_CONFIRMED" = false ]; do
     echo "(Use unique names with no spaces)"
     echo ""
 
-    read -p 'Root CA name (e.g., ROOT-CA-01): ' ROOT_CA_NAME
-    read -p 'Intermediate CA name (e.g., INTERMEDIATE-CA-01): ' INTERMEDIATE_CA_NAME
+    # Both names end up in CoreConfig.xml file paths (truststore-<ICA>.jks, <ICA>-signing.jks). A blank name
+    # leaves those paths pointing at files that don't exist, and port 8443 then comes up as plain HTTP.
+    ROOT_CA_NAME=""
+    while [ -z "$ROOT_CA_NAME" ]; do
+        read -p 'Root CA name (e.g., ROOT-CA-01): ' ROOT_CA_NAME
+        [ -z "$ROOT_CA_NAME" ] && echo "  Root CA name cannot be empty."
+    done
+    INTERMEDIATE_CA_NAME=""
+    while [ -z "$INTERMEDIATE_CA_NAME" ]; do
+        read -p 'Intermediate CA name (e.g., INTERMEDIATE-CA-01): ' INTERMEDIATE_CA_NAME
+        [ -z "$INTERMEDIATE_CA_NAME" ] && echo "  Intermediate CA name cannot be empty."
+    done
 
     echo ""
     echo "Certificate Summary:"
