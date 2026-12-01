@@ -822,7 +822,9 @@ step "7: Create Docker Network"
 
 NETWORK_NAME="takserver-${VERSION}"
 
-# Remove old network if exists
+# Remove old network if exists. Containers from an earlier (possibly failed) run of this version are still attached
+# and would block the removal, so remove them first; steps 8 and 10 recreate them.
+$DOCKER rm -f "takserver-db-${VERSION}" "takserver-${VERSION}" 2>/dev/null || true
 $DOCKER network rm "$NETWORK_NAME" 2>/dev/null || true
 $DOCKER network create "$NETWORK_NAME"
 
@@ -926,12 +928,12 @@ fi
 log "Using Dockerfile: ${TAK_DOCKERFILE}"
 
 # The 5.8 hardened Dockerfile blocks openssl updates (exclude=openssl*) and then runs a full "microdnf update" from the
-# live UBI 10 repo. Once the repo ships a curl that needs a newer openssl than its pinned Temurin base image carries,
-# that step fails with "Could not depsolve transaction" (seen Nov 1, 2026: base 17.0.19_10 has openssl-libs 3.5.5, the
-# repo wants >= 3.5.8). A newer Temurin 17 UBI 10 image of the same JDK line carries the newer openssl. The bundle's
-# Dockerfile is not edited: its own ARG BASE_DEPLOY_TAG is overridden with --build-arg, and only after its own tag failed.
-# Set TAK_BASE_DEPLOY_TAG to force a tag on the first try.
-FALLBACK_BASE_TAG="17.0.20.1_1-jdk-ubi10-minimal"
+# live UBI 10 repo. Once the repo ships a curl that needs a newer openssl than the base image carries, that step fails
+# with "Could not depsolve transaction" (Nov 2026: repo curl wants openssl-libs >= 3.5.9; even Temurin 17.0.20.1 has
+# 3.5.8, so swapping base tags only chases the repo). The fallback builds from a patched copy that adds "best=False" to
+# dnf.conf right after the exclude line: microdnf then skips the upgrades that need the excluded openssl (curl stays at
+# the base image's version) instead of failing. openssl is untouched, as the bundle intends. The bundle's own Dockerfile
+# is unchanged. Set TAK_BASE_DEPLOY_TAG to force a base image tag.
 BUILD_LOG=$(mktemp)
 BUILD_ARGS=()
 if [ -n "${TAK_BASE_DEPLOY_TAG:-}" ] && grep -Eq '^ARG[[:space:]]+BASE_DEPLOY_TAG' "$TAK_DOCKERFILE"; then
@@ -941,14 +943,16 @@ fi
 set -o pipefail   # so a failed build is not hidden by tee
 if ! $DOCKER build "${BUILD_ARGS[@]}" -t takserver:"${VERSION}" -f "$TAK_DOCKERFILE" . 2>&1 | tee "$BUILD_LOG"; then
     set +o pipefail
-    if [ ${#BUILD_ARGS[@]} -eq 0 ] \
-        && grep -Eq '^ARG[[:space:]]+BASE_DEPLOY_TAG' "$TAK_DOCKERFILE" \
-        && grep -q 'Could not depsolve transaction' "$BUILD_LOG" \
-        && grep -q 'openssl' "$BUILD_LOG"; then
-        warn "The bundle's base image can no longer take the current UBI 10 updates (its openssl is older than the repo's curl needs)."
-        warn "Retrying once with a newer Temurin base image: ${FALLBACK_BASE_TAG} (same JDK 17). The bundle's own Dockerfile is unchanged."
-        $DOCKER build --build-arg "BASE_DEPLOY_TAG=${FALLBACK_BASE_TAG}" -t takserver:"${VERSION}" -f "$TAK_DOCKERFILE" . \
-            || { err "TAK Server image build failed again with ${FALLBACK_BASE_TAG}."; rm -f "$BUILD_LOG"; exit 1; }
+    if grep -q 'Could not depsolve transaction' "$BUILD_LOG" \
+        && grep -q 'filtered out by exclude filtering' "$BUILD_LOG" \
+        && grep -q 'exclude=openssl' "$TAK_DOCKERFILE"; then
+        warn "The bundle's base image can no longer take every current UBI 10 update (the repo's curl needs a newer openssl than the Dockerfile allows)."
+        TAK_DOCKERFILE_PATCHED="${TAK_DOCKERFILE}.patched"
+        awk '{ print } !done && /exclude=openssl/ && /dnf\.conf/ && !/\\$/ { print "RUN echo \"best=False\" >> /etc/dnf/dnf.conf"; done=1 }' \
+            "$TAK_DOCKERFILE" > "$TAK_DOCKERFILE_PATCHED"
+        warn "Retrying once from ${TAK_DOCKERFILE_PATCHED}: updates that need the excluded openssl are skipped (original unchanged)."
+        $DOCKER build "${BUILD_ARGS[@]}" -t takserver:"${VERSION}" -f "$TAK_DOCKERFILE_PATCHED" . \
+            || { err "TAK Server image build failed again from ${TAK_DOCKERFILE_PATCHED}."; rm -f "$BUILD_LOG"; exit 1; }
     else
         rm -f "$BUILD_LOG"
         exit 1
