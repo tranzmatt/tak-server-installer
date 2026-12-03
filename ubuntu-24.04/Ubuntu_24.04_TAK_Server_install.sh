@@ -222,6 +222,79 @@ fi
 
 echo ""
 echo "=========================================="
+echo "Step 3b: Installing PostgreSQL and PostGIS"
+echo "=========================================="
+
+# >>> postgis
+# TAK Server needs PostGIS from the PostgreSQL repository, and that needs a newer GDAL than Ubuntu's. Without
+# Ubuntu Pro, apt upgrades GDAL by itself. With Ubuntu Pro (ESM), apt prefers ESM's gdal-data and gdal-plugins,
+# so the newer ones have to be named. Every apt command is tried as a simulation first, and one that would remove
+# a package is never run.
+
+# True when "apt-get install ARGS" can be done without removing anything. The simulation is left in APT_SIM.
+apt_install_removes_nothing() {
+    APT_SIM="$(LC_ALL=C apt-get -s install "$@" 2>&1)" || return 1
+    ! grep -q '^Remv ' <<<"$APT_SIM"
+}
+
+# The newest version from the PostgreSQL repository that both gdal-data and gdal-plugins have.
+pgdg_gdal_version() {
+    local plugins v
+    plugins="$(apt-cache madison gdal-plugins | awk '{print $3}')"
+    for v in $(apt-cache madison gdal-data | awk '$3 ~ /pgdg/ {print $3}'); do
+        grep -qxF "$v" <<<"$plugins" && { echo "$v"; return 0; }
+    done
+    return 1
+}
+
+# Installs the PostGIS package that DEBFILE depends on.
+install_postgis() {
+    local pkg v why
+    pkg="$(dpkg-deb -f "$1" Depends | grep -oE 'postgresql-[0-9]+-postgis-3' | head -n 1)"
+    [ -n "$pkg" ] || return 0
+
+    local args=("$pkg")
+    if ! apt_install_removes_nothing "${args[@]}"; then
+        why="$APT_SIM"
+        if v="$(pgdg_gdal_version)"; then
+            args=("gdal-data=$v" "gdal-plugins=$v" "$pkg")
+            if apt_install_removes_nothing "${args[@]}"; then
+                echo "apt will not pick the GDAL that $pkg needs by itself (usual with Ubuntu Pro / ESM)."
+                echo "Taking gdal-data and gdal-plugins $v from the PostgreSQL repository."
+            else
+                why="$APT_SIM"
+                args=()
+            fi
+        else
+            args=()
+        fi
+        if [ "${#args[@]}" -eq 0 ]; then
+            echo "ERROR: $pkg cannot be installed without breaking or removing other packages."
+            if grep -q '^Remv ' <<<"$why"; then
+                echo "apt would have to remove:"
+                awk '/^Remv / {print "  " $2}' <<<"$why"
+            else
+                echo "$why" | tail -n 15
+            fi
+            echo "TAK Server was not installed. Fix the packages above, then run this script again."
+            return 1
+        fi
+    fi
+
+    if ! apt-get install -y --no-remove "${args[@]}"; then
+        echo "ERROR: installing $pkg failed. TAK Server was not installed."
+        return 1
+    fi
+    echo "✓ $pkg installed"
+}
+# <<< postgis
+
+if ! install_postgis "$DEBFILE"; then
+    exit 1
+fi
+
+echo ""
+echo "=========================================="
 echo "Step 4: Installing TAK Server"
 echo "=========================================="
 
@@ -240,7 +313,7 @@ dpkg -i "$DEBFILE"
 
 # Fix any dependency issues
 echo "Resolving dependencies..."
-apt --fix-broken install -y
+apt --fix-broken install -y --no-remove
 
 # Selecting Java 17: installing the TAK package can pull in a newer Java as well, and the newest one wins the
 # "java" alternative. Point java and keytool at 17.
@@ -263,9 +336,9 @@ else
 fi
 
 # Verify installation
-if [ ! -d "/opt/tak" ]; then
+if [ "$(dpkg-query -W -f='${db:Status-Status}' takserver 2>/dev/null)" != "installed" ] || [ ! -d "/opt/tak" ]; then
     echo "ERROR: TAK Server did not install correctly!"
-    echo "The /opt/tak directory does not exist"
+    echo "dpkg does not report takserver as installed, or /opt/tak does not exist"
     echo "Check the error messages above for details"
     exit 1
 fi

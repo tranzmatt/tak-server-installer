@@ -3,6 +3,7 @@
 *.deb
 *.noarch.rpm
 *_all.deb
+takx/takx-*.sh
 
 # TAK Server verification files
 *.gpg
