@@ -11,8 +11,8 @@
 # Run it on the machine that runs the containers, from a copy of this repo:   ./docker/tak-docker-stop.sh
 #   --container NAME   the TAK Server container (only needed when there is more than one)
 #
-# Start the install again with:   docker start takserver-db-<VERSION> takserver-<VERSION>   (the installer prints this line too)
-# A reboot stops the containers the same way (they have no restart policy): run docker start afterwards. To avoid the crash
+# Start the install again with:   ./docker/tak-docker-start.sh   (database first, then TAK Server, and it waits until both work)
+# A reboot stops the containers the same way (they have no restart policy): run tak-docker-start.sh afterwards. To avoid the crash
 # recovery before a planned reboot, run this script first.
 #==========================================================================
 
@@ -109,7 +109,8 @@ main() {
     fi
 
     echo ""
-    echo "  Start again with:   docker start $DB $TAK"
+    echo "  Start again with:   $(dirname "$0")/tak-docker-start.sh"
+    echo "  (or by hand, database first:   docker start $DB $TAK)"
     return $rc
 }
 

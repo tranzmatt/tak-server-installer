@@ -530,7 +530,17 @@ Stop the install with this script, from a copy of this repo, on the machine that
 ./docker/tak-docker-stop.sh
 ```
 
-It stops TAK Server, shuts PostgreSQL down the proper way (`pg_ctl stop -m fast`), and then stops the database container. Start the install again with `docker start takserver-db-<VERSION> takserver-<VERSION>` (the installer prints this line). Use `--container NAME` if the machine has more than one TAK Server container.
+It stops TAK Server, shuts PostgreSQL down the proper way (`pg_ctl stop -m fast`), and then stops the database container.
+
+Start the install again with:
+
+```
+./docker/tak-docker-start.sh
+```
+
+It starts the database container, waits until PostgreSQL answers, then starts TAK Server and waits until TAK Server is connected to the database and answers on 8089 and 8443 on this machine. It exits with an error, and names the log to read, if any step does not finish in time. It is safe to run when the install is already up: it starts nothing and only checks. Run it after every reboot, because the containers have no restart policy. `docker start takserver-db-<VERSION> takserver-<VERSION>` works too, but it starts both at once and waits for nothing.
+
+Both scripts take `--container NAME` if the machine has more than one TAK Server container.
 
 Why not a plain `docker stop`? The TAK Server database image runs `tail -f /dev/null` as its main process, and that ignores the stop signal. Docker waits its timeout (10 seconds) and then kills the container, and PostgreSQL goes down without a clean shutdown. At the next start the PostgreSQL log says `database system was not properly shut down; automatic recovery in progress`. On a small database the recovery takes about a second and nothing is lost. On a big or busy database it takes longer. A reboot does the same, because the containers have no restart policy and Docker kills them when the machine goes down. Before a planned reboot, run the script first.
 
