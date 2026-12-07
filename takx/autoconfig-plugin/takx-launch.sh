@@ -6,14 +6,14 @@ usage() {
   cat <<USAGE
 Usage: $(basename "$0") [--takx DIR] [--server PACKAGE.zip] [--gpsd HOST[:PORT]] [-- TAKX args...]
 
-  --takx DIR      TAKX install. Default: /opt/TAKX-CIV
+  --takx DIR      TAKX install. Default: /opt/TAKX-CIV, else /opt/TAKX
   --server ZIP    TAK certificate enrollment package. Asks for your TAK username and
                   password; press Enter at the username if the server is already set up.
   --gpsd H[:P]    Take this device's position from that gpsd.
 USAGE
 }
 
-takx=/opt/TAKX-CIV
+takx=
 server=
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -25,6 +25,15 @@ while [ $# -gt 0 ]; do
     *) usage >&2; exit 1 ;;
   esac
 done
+
+if [ -z "$takx" ]; then
+  opt=${TAKX_OPT:-/opt}    # for the test
+  for takx in "$opt/TAKX-CIV" "$opt/TAKX"; do
+    [ -x "$takx/TAKXConsole" ] && break
+  done
+  [ -x "$takx/TAKXConsole" ] || { echo "no TAKX in $opt/TAKX-CIV or $opt/TAKX; name it with --takx" >&2; exit 1; }
+  echo "Using TAKX in $takx" >&2
+fi
 
 [ -x "$takx/TAKXConsole" ] || { echo "no TAKXConsole in $takx" >&2; exit 1; }
 

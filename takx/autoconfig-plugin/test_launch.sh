@@ -53,5 +53,26 @@ status=$?
 check "missing package fails" test "$status" -ne 0
 check "missing package does not start TAKX" test ! -f "$FAKE_OUT"
 
+# Without --takx: TAKX-CIV, else TAKX (the installer's own folder for CIV). TAKX_OPT stands in for /opt.
+install_at() {
+  mkdir -p "$tmp/opt/$1"
+  printf '#!/usr/bin/env bash\necho %s > "$FAKE_OUT"\n' "$1" > "$tmp/opt/$1/TAKXConsole"
+  chmod +x "$tmp/opt/$1/TAKXConsole"
+}
+found() { rm -f "$FAKE_OUT"; TAKX_OPT=$tmp/opt "$here/takx-launch.sh" > "$tmp/output" 2>&1 < /dev/null; }
+
+install_at TAKX-GOV
+found
+status=$?
+check "no CIV install fails" test "$status" -ne 0 -a ! -f "$FAKE_OUT"
+check "and says where it looked" grep -qF "$tmp/opt/TAKX-CIV or $tmp/opt/TAKX" "$tmp/output"
+install_at TAKX
+found
+check "finds TAKX" seen "TAKX"
+check "says which it uses" grep -qF "$tmp/opt/TAKX" "$tmp/output"
+install_at TAKX-CIV
+found
+check "prefers TAKX-CIV when both are there" seen "TAKX-CIV"
+
 if [ "$failures" -gt 0 ]; then echo "$failures FAILED"; exit 1; fi
 echo "all tests passed"

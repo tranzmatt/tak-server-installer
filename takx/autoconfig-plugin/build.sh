@@ -2,6 +2,7 @@
 # Builds plugin.autoconfig against the jars of an installed TAKX.
 set -euo pipefail
 TAKX_DIR=${1:-/opt/TAKX-CIV}
+if [ -z "${1:-}" ] && [ ! -d "$TAKX_DIR" ]; then TAKX_DIR=/opt/TAKX; fi
 here=$(cd "$(dirname "$0")" && pwd)
 out=$here/build
 [ -d "$TAKX_DIR/load" ] || { echo "not a TAKX install: $TAKX_DIR" >&2; exit 1; }

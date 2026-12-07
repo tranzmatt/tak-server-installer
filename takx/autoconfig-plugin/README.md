@@ -8,7 +8,7 @@ been checked against a test stand-in. TAKX-GOV and TAKX-MIL are untested.
 ## Build and install
 
 ```bash
-./build.sh                    # needs a JDK 17 and an installed TAKX-CIV
+./build.sh                    # needs a JDK 17+ and an installed TAKX-CIV
 sudo rm -f /opt/TAKX-CIV/plugins/plugin.autoconfig-*.jar    # an older version, if any
 sudo cp build/plugin.autoconfig-0.4.0.jar /opt/TAKX-CIV/plugins/
 ```
@@ -33,7 +33,8 @@ client. Keys, certificates and packages stay out of git: put them in `takx/confi
 ```
 
 It asks for your TAK username and password. Add `-- <TAKX arguments>` to pass more to TAKX, and
-`--takx DIR` for another install. `--help` lists the options.
+`--takx DIR` for another install (by default `/opt/TAKX-CIV`, else
+`/opt/TAKX`; copy the jar into that one's `plugins/`). `--help` lists the options.
 
 - **The package** is a TAK certificate-enrollment data package (`.zip` with a `.pref` file and a
   truststore). To use another route to the server, name that route's package.
