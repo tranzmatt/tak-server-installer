@@ -3,6 +3,8 @@ package local.takx.autoconfig;
 import gov.tak.api.comms.commo.StreamingConnectionConfiguration;
 import gov.tak.api.comms.takserver.ITakServerConnection;
 import gov.tak.api.comms.takserver.ITakServerConnectionManager;
+import gov.takx.platform.preferences.PreferenceEntry;
+import gov.takx.platform.preferences.PreferencesNode;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -17,24 +19,38 @@ class ServerSetup {
 
     private final ITakServerConnectionManager connections;
 
+    private static final int RESTORE_TIMEOUT_MS = 120_000;
+
     ServerSetup(ITakServerConnectionManager connections) {
         this.connections = connections;
     }
 
     /* Blocks while TAKX enrolls, so call it off the Swing thread. */
-    void apply(ServerPackage server, String user, String password) throws IOException {
+    void apply(ServerPackage server, String user, String password) throws IOException, InterruptedException {
+        // TAKX restores saved connections in the background. Looking before it is done would add a duplicate.
+        if (!ServerAction.await(this::restored, RESTORE_TIMEOUT_MS, 500)) {
+            logger.error("AUTOCONFIG TAKX has not restored its saved connections, so '{}' was left alone", server.name);
+            return;
+        }
         ITakServerConnection existing = connections.findConnectionByName(server.name);
         ServerAction action = ServerAction.decide(existing != null, existing != null && enrolled(existing),
                 ServerAction.haveCredentials(user, password));
         switch (action) {
             case SKIP -> logger.warn("AUTOCONFIG no credentials, so '{}' was not added", server.name);
             case REUSE -> {
-                StreamingConnectionConfiguration config = existing.getConnectionConfig();
-                if (!config.isEnabled()) {
-                    config.setEnabled(true);
-                    connections.updateTakServerConnection(existing.getId(), config);
+                StreamingConnectionConfiguration saved = existing.getConnectionConfig();
+                if (!saved.isEnabled()) {
+                    // A copy: TAKX connects only if the new config differs from the one it holds.
+                    StreamingConnectionConfiguration enabled = new StreamingConnectionConfiguration((PreferencesNode) saved);
+                    enabled.setEnabled(true);
+                    connections.updateTakServerConnection(existing.getId(), enabled);
                 }
-                logger.info("AUTOCONFIG '{}' is already set up", server.name);
+                String warning = ServerAction.reuseWarning(enrolled(existing), existing.getUri(), server.host, server.port);
+                if (warning == null) {
+                    logger.info("AUTOCONFIG '{}' is already set up", server.name);
+                } else {
+                    logger.warn("AUTOCONFIG '{}' {}", server.name, warning);
+                }
             }
             case ADD, UPDATE -> {
                 StreamingConnectionConfiguration config = configuration(
@@ -61,6 +77,11 @@ class ServerSetup {
         config.setUsername(user);
         config.setPassword(password);
         return config;
+    }
+
+    private boolean restored() {
+        return PreferenceEntry.COMMON_COMMO_TAK_SERVERS_NODE.node().childrenNames().stream()
+                .allMatch(id -> connections.findConnectionByUuid(UUID.fromString(id)) != null);
     }
 
     /* Given a path, TAKX copies the file into its own certificate folder. The prefix keeps it from

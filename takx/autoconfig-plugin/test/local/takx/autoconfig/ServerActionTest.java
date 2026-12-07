@@ -1,10 +1,12 @@
 package local.takx.autoconfig;
 
+import java.net.URI;
+
 /** What to do with the connection, which decides whether the server issues a certificate. */
 public class ServerActionTest {
     private static int failures;
 
-    public static void main(String[] args) {
+    public static void main(String[] args) throws Exception {
         //     exists, enrolled, credentials
         expect(false, false, true, ServerAction.ADD);
         expect(false, false, false, ServerAction.SKIP);    // no dialog, nothing half made
@@ -16,11 +18,28 @@ public class ServerActionTest {
         check("no password", !ServerAction.haveCredentials("a", ""));
         check("unset", !ServerAction.haveCredentials(null, null));
         check("both", ServerAction.haveCredentials("a", " "));
+        // A slow start must not look like "no such connection".
+        int[] polls = {0};
+        check("waits for the saved connections", ServerAction.await(() -> ++polls[0] >= 3, 1000, 1) && polls[0] == 3);
+        check("gives up after the timeout", !ServerAction.await(() -> false, 20, 5));
+
+        URI saved = URI.create("ssl://192.0.2.10:8089");
+        check("a good connection needs no warning", ServerAction.reuseWarning(true, saved, "192.0.2.10", 8089) == null);
+        check("no certificate is said so",
+                has(ServerAction.reuseWarning(false, saved, "192.0.2.10", 8089), "no client certificate"));
+        check("another address is said so",
+                has(ServerAction.reuseWarning(true, saved, "192.0.2.99", 8089), "192.0.2.10:8089"));
+        check("another port is said so",
+                has(ServerAction.reuseWarning(true, saved, "192.0.2.10", 8090), "192.0.2.10:8089"));
         if (failures > 0) {
             System.out.println(failures + " FAILED");
             System.exit(1);
         }
         System.out.println("all tests passed");
+    }
+
+    private static boolean has(String text, String part) {
+        return text != null && text.contains(part);
     }
 
     private static void expect(boolean exists, boolean enrolled, boolean credentials, ServerAction wanted) {

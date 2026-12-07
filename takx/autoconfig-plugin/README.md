@@ -1,7 +1,7 @@
 # TAKX Auto Configure
 
 A TAKX plugin that points a client at your TAK server and gpsd at startup, without using the GUI.
-Tried with TAKX-CIV 5.8.
+Written for TAKX-CIV 5.8. Enrollment against a real server has not been verified yet.
 
 ## Build and install
 
@@ -23,8 +23,10 @@ It asks for your TAK username and password. Add `-- <TAKX arguments>` to pass mo
   truststore). To use another route to the server, name that route's package.
 - **Connections are saved per project.** Each new project enrolls again, and the server issues
   another client certificate. For a project that is already set up, press Enter at the username.
-- **An enrolled connection is left alone.** A changed password or truststore is not applied to it:
-  remove the connection in TAKX first.
+- **An enrolled connection is left alone.** A changed password, truststore, address or port is not
+  applied to it: remove the connection in TAKX first. The log warns when the address differs.
+- **Two packages with different names make two connections.** Naming a second route's package in the
+  same project adds it and enrolls again, and the first stays enabled: disable it in TAKX.
 - **The password** is passed in the environment. The launcher saves it nowhere, but your own
   processes can read it while TAKX runs, and TAKX may cache it in its own credential store.
 - **`--gpsd`** replaces whatever position source you picked in TAKX, for as long as it is given.

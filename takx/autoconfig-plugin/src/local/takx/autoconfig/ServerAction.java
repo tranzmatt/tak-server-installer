@@ -1,5 +1,8 @@
 package local.takx.autoconfig;
 
+import java.net.URI;
+import java.util.function.BooleanSupplier;
+
 /** What to do about the server connection. Needs no TAKX, so it can be tested. */
 enum ServerAction {
     ADD, UPDATE, REUSE, SKIP;
@@ -14,5 +17,27 @@ enum ServerAction {
 
     static boolean haveCredentials(String user, String password) {
         return user != null && !user.isBlank() && password != null && !password.isEmpty();
+    }
+
+    static boolean await(BooleanSupplier ready, long timeoutMs, long pollMs) throws InterruptedException {
+        long deadline = System.nanoTime() + timeoutMs * 1_000_000;
+        while (!ready.getAsBoolean()) {
+            if (System.nanoTime() >= deadline) {
+                return false;
+            }
+            Thread.sleep(pollMs);
+        }
+        return true;
+    }
+
+    static String reuseWarning(boolean enrolled, URI saved, String host, int port) {
+        if (!enrolled) {
+            return "has no client certificate yet; start again with your username and password";
+        }
+        if (saved != null && (!host.equals(saved.getHost()) || port != saved.getPort())) {
+            return "is saved with " + saved.getHost() + ":" + saved.getPort() + ", not the package's " + host + ":"
+                    + port + "; remove it in TAKX to apply the new address";
+        }
+        return null;
     }
 }
