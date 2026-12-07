@@ -41,7 +41,9 @@ failures=0
 check() {
   if "${@:2}"; then echo "ok   $1"; else echo "FAIL $1"; failures=$((failures + 1)); sed 's/^/     | /' "$tmp/out" | tail -6; fi
 }
-run() { PATH=$tmp/bin:$PATH bash "$script" --no-sudo --java-home "$tmp/jdk" "$@" > "$tmp/out" 2>&1; }
+plain() { PATH=$tmp/bin:$PATH bash "$script" --no-sudo --java-home "$tmp/jdk" "$@" > "$tmp/out" 2>&1; }
+# The stand-in uname says aarch64, so most cases need the override.
+run() { plain --allow-arm64 "$@"; }
 said() { grep -qF -- "$1" "$tmp/out"; }
 reset() { rm -rf "${TAKX_OPT:?}"/* "$TAKX_REGISTRY" "$RAN"; }
 stops() { rm -f "$RAN"; ! run "$@" && [ ! -e "$RAN" ]; }
@@ -62,7 +64,7 @@ check "and the Java is swapped again" test -L "$TAKX_OPT/TAKX/jre" -a -d "$TAKX_
 installer "$tmp/civ.sh" takx TAKX   # leaves the CIV metadata in $tmp/meta for the next file
 printf '#!/bin/sh\n# INSTALL4J\n# tail -c %s\nexit 3\n' "$(stat -c %s "$tmp/meta/payload.tgz")" > "$tmp/fails.sh"
 cat "$tmp/meta/payload.tgz" >> "$tmp/fails.sh"
-check "a failed upgrade fails" bash -c '! "$@" > /dev/null 2>&1' _ env PATH="$tmp/bin:$PATH" bash "$script" --no-sudo --java-home "$tmp/jdk" --installer "$tmp/fails.sh" --upgrade
+check "a failed upgrade fails" bash -c '! "$@" > /dev/null 2>&1' _ env PATH="$tmp/bin:$PATH" bash "$script" --allow-arm64 --no-sudo --java-home "$tmp/jdk" --installer "$tmp/fails.sh" --upgrade
 check "and leaves TAKX pointed at the system Java" test -L "$TAKX_OPT/TAKX/jre"
 check "another product is not stopped by it" run --installer "$tmp/gov.sh"
 check "and gets its own folder" said "Installed to $TAKX_OPT/TAKX-GOV"
@@ -90,6 +92,16 @@ check "--dir that matches is accepted" run --installer "$tmp/civ.sh" --dir "$TAK
 reset
 check "dry run installs nothing" run --installer "$tmp/civ.sh" --dry-run
 check "dry run did not run the installer" test ! -e "$RAN"
+
+reset
+rm -f "$RAN"
+check "arm64 stops by default" bash -c '! "$@"' _ env PATH="$tmp/bin:$PATH" bash -c 'bash "$1" --no-sudo --java-home "$2" --installer "$3" > "$4" 2>&1' _ "$script" "$tmp/jdk" "$tmp/civ.sh" "$tmp/out"
+check "and runs no installer" test ! -e "$RAN"
+check "and says TAKX will not start" said "will not start"
+check "and names the override" said "--allow-arm64"
+check "arm64 dry run stops too" bash -c '! PATH="$1:$PATH" bash "$2" --dry-run --installer "$3" > /dev/null 2>&1' _ "$tmp/bin" "$script" "$tmp/civ.sh"
+printf '#!/bin/sh\necho x86_64\n' > "$tmp/bin/uname"
+check "x86-64 needs no override" plain --installer "$tmp/civ.sh" --dry-run
 
 if [ "$failures" -gt 0 ]; then echo "$failures FAILED"; exit 1; fi
 echo "all tests passed"

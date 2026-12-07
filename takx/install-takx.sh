@@ -2,7 +2,8 @@
 # install-takx.sh - wrapper around the TAKX install4j shell installer.
 #
 # Run it from the same folder as takx-unix-jdk*-<version>.sh.
-#   * On arm64 (or with --system-java) it skips the bundled x64 JRE and uses a
+#   * Stops on arm64: TAKX's own libraries are x86-64 only, so it would not start.
+#   * With --allow-arm64 (or --system-java) it skips the bundled x64 JRE and uses a
 #     system JDK 17.
 #   * Installs headless/unattended by default (use --gui or --console to change).
 #   * Says where the install will go before it starts. The TAKX installer picks
@@ -30,6 +31,7 @@ INSTALL_JAVA=auto       # auto | no : install Java 17 from apt when a system JDK
 TEMP_DIR=""
 OVERWRITE=false
 UPGRADE=false
+ALLOW_ARM64=false
 DRY_RUN=false
 KEEP_TEMP=false
 EXTRA_ARGS=()
@@ -37,7 +39,7 @@ EXTRA_ARGS=()
 usage() {
 cat <<'EOF'
 install-takx.sh - install TAKX from its install4j .sh installer, headless,
-                  on x86_64 or arm64, without clobbering other variants.
+                  on x86-64.
 
 USAGE
   ./install-takx.sh [options] [-- extra installer args]
@@ -47,6 +49,8 @@ USAGE
 
 WHAT IT DOES
   1. Locates the installer .sh.
+     On arm64 it stops here: TAKX 5.8 installs, but its map engine is built
+     only for x86-64, so it will not start. --allow-arm64 installs anyway.
   2. On arm64 (or with --system-java) skips the bundled x64 JRE and finds a
      system JDK 17. The installer requires exactly Java 17; 11/21 are rejected.
   3. Works out where the installer will put it (see LOCATIONS), and stops if
@@ -97,6 +101,8 @@ MODE
   --overwrite          Overwrite existing files when unattended.
 
 MISC
+  --allow-arm64        Install on arm64 although TAKX will not start there
+                       (for experiments, or a build that does ship arm64).
   --temp-dir DIR       Where the ~400 MB payload is extracted.
                        Use if /tmp is small.
   --keep-temp          Keep the extracted files after a run (debugging).
@@ -111,7 +117,7 @@ EXAMPLES
   Preview, no changes:
     ./install-takx.sh --dry-run
 
-  Default unattended install (arm64 auto-detected):
+  Default unattended install:
     ./install-takx.sh
 
   Install a newer version over the one already there:
@@ -163,6 +169,7 @@ while [ $# -gt 0 ]; do
     --gui)          MODE=gui; shift;;
     --overwrite)    OVERWRITE=true; shift;;
     --upgrade)      UPGRADE=true; shift;;
+    --allow-arm64)  ALLOW_ARM64=true; shift;;
     --temp-dir)     TEMP_DIR="${2:?}"; shift 2;;
     --keep-temp)    KEEP_TEMP=true; shift;;
     --dry-run)      DRY_RUN=true; shift;;
@@ -172,6 +179,18 @@ while [ $# -gt 0 ]; do
     *)              die "unknown option: $1 (see --help)";;
   esac
 done
+
+# ---- architecture ---------------------------------------------------------
+ARCH="$(uname -m)"
+case "$ARCH" in
+  aarch64|arm64|armv8*) IS_ARM=true;;
+  *)                    IS_ARM=false;;
+esac
+if $IS_ARM && ! $ALLOW_ARM64; then
+  die "this is an arm64 machine. TAKX 5.8 would install, but it will not start: its map engine (libtakengine) and
+the libraries under it are built only for x86-64. Run TAKX on an x86-64 machine, or use a web or Android client here.
+--allow-arm64 installs anyway."
+fi
 
 # ---- find the installer ---------------------------------------------------
 if [ -z "$INSTALLER" ]; then
@@ -258,12 +277,7 @@ if [ "$(id -u)" -ne 0 ] && ! $DRY_RUN && ! $NO_SUDO; then
   exec sudo "$0" "${ORIG_ARGS[@]}"
 fi
 
-# ---- architecture / java --------------------------------------------------
-ARCH="$(uname -m)"
-case "$ARCH" in
-  aarch64|arm64|armv8*) IS_ARM=true;;
-  *)                    IS_ARM=false;;
-esac
+# ---- java --------------------------------------------------
 if [ "$SYSTEM_JAVA" = auto ]; then
   if $IS_ARM; then SYSTEM_JAVA=yes; else SYSTEM_JAVA=no; fi
 fi

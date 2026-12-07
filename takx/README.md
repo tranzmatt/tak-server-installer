@@ -1,10 +1,12 @@
 # TAKX installer wrapper
 
-`install-takx.sh` installs TAKX (for example TAKX-CIV) from its install4j shell installer, `takx-unix-jdk*-<version>.sh`, on machines that are not x86-64, such as a Raspberry Pi 5 or another arm64 box. It also works on x86-64.
+`install-takx.sh` installs TAKX (for example TAKX-CIV) from its install4j shell installer, `takx-unix-jdk*-<version>.sh`, on x86-64.
+
+**TAKX does not run on a Raspberry Pi or other arm64 machine.** The 5.8 builds checked (CIV, GOV, MIL) ship their map engine, `libtakengine`, only for x86-64. They install, and with an arm64 Java they begin to start, then fail with `EngineLibrary: Failed to load native libraries`. The script stops on arm64; `--allow-arm64` installs anyway, for experiments or a future build that includes arm64.
 
 What it changes compared with running the installer directly:
 
-- **arm64:** skips the installer's bundled x64 Java and uses a system JDK 17 instead. The installer accepts only Java 17, not 11 or 21.
+- **arm64** (with `--allow-arm64`): skips the installer's bundled x64 Java and uses a system JDK 17 instead. The installer accepts only Java 17, not 11 or 21.
 - **Unattended:** installs with no prompts and no display by default (`--console` or `--gui` to change).
 - **No surprises about folders:** the TAKX installer chooses its own, whatever it is told, so the script works them out first and says what they are (see below). It creates no `/usr/local/bin` symlinks or menu entries.
 - **Root:** the installer only runs as root, so the script re-runs itself with sudo. `--dry-run` never needs root.
@@ -43,6 +45,6 @@ On a system JDK (always on arm64, or with `--system-java`) the script finds a Ja
 
 To use a JDK 17 you already have somewhere else, pass `--java-home /path/to/jdk-17`.
 
-## arm64: the bundled runtime
+## With `--allow-arm64`: the bundled runtime
 
 The installer carries an x64 Java runtime. On arm64 the script tells the installer not to use it, and after the install, if `<install dir>/jre` is an x64 runtime, it moves it to `jre.x64` and links `jre` to the arm64 JDK 17. Before an upgrade it puts the original `jre` back, so the installer cannot write into your system JDK.
