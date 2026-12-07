@@ -1,7 +1,9 @@
 # TAKX Auto Configure
 
 A TAKX plugin that points a client at your TAK server and gpsd at startup, without using the GUI.
-Written for TAKX-CIV 5.8. Enrollment against a real server has not been verified yet.
+Written for TAKX-CIV 5.8, where enrollment, reconnecting after a restart and the gpsd position source
+have been checked against a real TAK server. Switching between two addresses of one server has only
+been checked against a test stand-in. TAKX-GOV and TAKX-MIL are untested.
 
 ## Build and install
 
