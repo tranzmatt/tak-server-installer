@@ -1,0 +1,43 @@
+# TAKX Auto Configure
+
+A TAKX plugin that points a client at your TAK server and gpsd at startup, without using the GUI.
+Tried with TAKX-CIV 5.8.
+
+## Build and install
+
+```bash
+./build.sh                    # needs a JDK 17 and an installed TAKX-CIV
+sudo cp build/plugin.autoconfig-0.4.0.jar /opt/TAKX-CIV/plugins/
+```
+
+## Start TAKX
+
+```bash
+./takx-launch.sh --server /path/to/enrollment-package.zip --gpsd 192.168.1.10:2947
+```
+
+It asks for your TAK username and password. Add `-- <TAKX arguments>` to pass more to TAKX, and
+`--takx DIR` for another install. `--help` lists the options.
+
+- **The package** is a TAK certificate-enrollment data package (`.zip` with a `.pref` file and a
+  truststore). To use another route to the server, name that route's package.
+- **Connections are saved per project.** Each new project enrolls again, and the server issues
+  another client certificate. For a project that is already set up, press Enter at the username.
+- **An enrolled connection is left alone.** A changed password or truststore is not applied to it:
+  remove the connection in TAKX first.
+- **The password** is passed in the environment. The launcher saves it nowhere, but your own
+  processes can read it while TAKX runs, and TAKX may cache it in its own credential store.
+- **`--gpsd`** replaces whatever position source you picked in TAKX, for as long as it is given.
+
+Without the launcher, the plugin reads `TAKX_AUTOCONFIG_SERVER`, `TAKX_AUTOCONFIG_USER`,
+`TAKX_AUTOCONFIG_PASSWORD` and `TAKX_AUTOCONFIG_GPSD`. With none set it changes nothing.
+
+## Remove
+
+Delete the jar from `plugins/`.
+
+## Test
+
+```bash
+./test.sh && ./test_launch.sh     # needs only a JDK, not TAKX
+```
