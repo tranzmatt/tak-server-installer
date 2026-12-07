@@ -6,7 +6,7 @@ What it changes compared with running the installer directly:
 
 - **arm64:** skips the installer's bundled x64 Java and uses a system JDK 17 instead. The installer accepts only Java 17, not 11 or 21.
 - **Unattended:** installs with no prompts and no display by default (`--console` or `--gui` to change).
-- **One folder per variant:** writes a varfile so each variant gets its own install dir (`/opt/<variant>`) and data dir (`/opt/<variant>-data`), and creates no `/usr/local/bin` symlinks, menu entries or desktop link. Installing several variants never overwrites one another.
+- **No surprises about folders:** the TAKX installer chooses its own, whatever it is told, so the script works them out first and says what they are (see below). It creates no `/usr/local/bin` symlinks or menu entries.
 - **Root:** the installer only runs as root, so the script re-runs itself with sudo. `--dry-run` never needs root.
 
 ## Usage
@@ -19,6 +19,16 @@ The script looks for the installer in its own folder. From this repo, point it a
 ```
 
 Run `./takx/install-takx.sh --help` for every option (paths, Java, mode, temp dir).
+
+## Where TAKX goes
+
+| Product | Install folder | Data folder |
+|---|---|---|
+| CIV | `/opt/TAKX` | `/usr/local/TAKX` |
+| GOV | `/opt/TAKX-GOV` | `/usr/local/TAKX-GOV` |
+| MIL | `/opt/TAKX-MIL` | `/usr/local/TAKX-MIL` |
+
+If a product is already installed, a new run goes back into that folder, wherever it is, and replaces it. The script stops and says so; pass `--upgrade` to go ahead. `--dir`, `--data-dir` and `--prefix` cannot move an install: if they disagree with the table the script stops before changing anything.
 
 ## Java 17
 
@@ -33,4 +43,4 @@ To use a JDK 17 you already have somewhere else, pass `--java-home /path/to/jdk-
 
 ## arm64: the bundled runtime
 
-The installer carries an x64 Java runtime. On arm64 the script tells the installer not to use it, and after the install, if `<install dir>/jre` is an x64 runtime, it moves it to `jre.x64` and links `jre` to the arm64 JDK 17.
+The installer carries an x64 Java runtime. On arm64 the script tells the installer not to use it, and after the install, if `<install dir>/jre` is an x64 runtime, it moves it to `jre.x64` and links `jre` to the arm64 JDK 17. Before an upgrade it puts the original `jre` back, so the installer cannot write into your system JDK.

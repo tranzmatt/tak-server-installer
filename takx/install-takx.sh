@@ -5,8 +5,9 @@
 #   * On arm64 (or with --system-java) it skips the bundled x64 JRE and uses a
 #     system JDK 17.
 #   * Installs headless/unattended by default (use --gui or --console to change).
-#   * Writes a varfile so each variant gets its own install dir and data dir,
-#     and NO symlinks in /usr/local/bin unless you ask for them.
+#   * Says where the install will go before it starts. The TAKX installer picks
+#     its own folders; this stops rather than let you think it used yours.
+#   * Stops if that product is already installed, unless you pass --upgrade.
 #
 # Run with --help for all options.
 set -euo pipefail
@@ -28,6 +29,7 @@ JAVA_HOME_ARG=""
 INSTALL_JAVA=auto       # auto | no : install Java 17 from apt when a system JDK 17 is needed and missing
 TEMP_DIR=""
 OVERWRITE=false
+UPGRADE=false
 DRY_RUN=false
 KEEP_TEMP=false
 EXTRA_ARGS=()
@@ -47,32 +49,31 @@ WHAT IT DOES
   1. Locates the installer .sh.
   2. On arm64 (or with --system-java) skips the bundled x64 JRE and finds a
      system JDK 17. The installer requires exactly Java 17; 11/21 are rejected.
-  3. Writes a temporary varfile that sets the install dir, a per-variant data
-     dir, and turns OFF the /usr/local/bin symlinks, menu entries and desktop
-     link, so installing several variants never overwrites one another.
+  3. Works out where the installer will put it (see LOCATIONS), and stops if
+     that product is already installed or you asked for another folder.
   4. Runs the installer unattended (-q -console) unless told otherwise.
 
 SELECTION
   --installer FILE     Installer .sh to use.
                        Default: the only takx-*.sh in this script's folder.
-  --variant NAME       Name used to build default paths, e.g. takx-civ.
-                       Default: read from the installer itself
-                       (applicationShortName-buildFlavor, e.g. takx-civ);
-                       falls back to this folder's name if unreadable.
+  --variant NAME       Label used in messages and the varfile.
+                       Default: read from the installer, e.g. takx-civ.
 
 LOCATIONS
-  --prefix DIR         Parent for default paths. Default: /opt
-  --dir DIR            Install directory.
-                       Default: PREFIX/VARIANT
-  --data-dir DIR       Project data directory (database, users, etc).
-                       Default: PREFIX/VARIANT-data
-                       (The installer's own default, /usr/local/TAKX, is shared
-                       by every variant - that is why this is overridden.)
+  The TAKX installer chooses its own folders, whatever it is told:
+    install   where that product is already installed, else /opt/NAME
+    data      /usr/local/NAME  (database, users, projects)
+  NAME is TAKX (for CIV), TAKX-GOV or TAKX-MIL.
+
+  --upgrade            Install over the copy of this product already there.
+  --dir DIR, --data-dir DIR, --prefix DIR
+                       Accepted only when they agree with the above; otherwise
+                       the script stops before changing anything.
   --symlink-dir DIR    Create launcher symlinks in DIR.
                        Default: none. The installer would otherwise use
                        /usr/local/bin and variants would overwrite each other.
   --menu               Create desktop menu entries. Default: off.
-  --desktop-link       Create a desktop link. Default: off.
+  --desktop-link       Ask for a desktop link. The installer may make one anyway.
 
 JAVA
   --system-java        Skip the bundled JRE; use a system JDK 17.
@@ -113,12 +114,11 @@ EXAMPLES
   Default unattended install (arm64 auto-detected):
     ./install-takx.sh
 
-  Custom location (still installs as root - see below):
-    ./install-takx.sh --prefix /srv/tak
+  Install a newer version over the one already there:
+    ./install-takx.sh --upgrade
 
-  Specific JDK, specific paths:
-    sudo ./install-takx.sh --java-home /usr/lib/jvm/java-17-openjdk-arm64 \
-         --dir /opt/takx-civ-5.8.0 --data-dir /var/lib/takx-civ
+  Specific JDK:
+    sudo ./install-takx.sh --java-home /usr/lib/jvm/java-17-openjdk-arm64
 
   Answer prompts yourself, but still skip the symlinks and stay headless:
     sudo ./install-takx.sh --console
@@ -162,6 +162,7 @@ while [ $# -gt 0 ]; do
     --console|-c)   MODE=console; shift;;
     --gui)          MODE=gui; shift;;
     --overwrite)    OVERWRITE=true; shift;;
+    --upgrade)      UPGRADE=true; shift;;
     --temp-dir)     TEMP_DIR="${2:?}"; shift 2;;
     --keep-temp)    KEEP_TEMP=true; shift;;
     --dry-run)      DRY_RUN=true; shift;;
@@ -197,12 +198,11 @@ read_embedded() {  # $1 = variable name -> value (empty if unavailable)
     | tr -d '\r' | grep -a -m1 "<variable name=\"$1\" value=" \
     | sed -n 's/.*value="\([^"]*\)".*/\1/p' || true
 }
-EMB_FLAVOR="" EMB_NAME="" EMB_VERSION=""
-if [ -z "$VARIANT" ] || true; then
-  EMB_NAME="$(read_embedded applicationShortName || true)"
-  EMB_FLAVOR="$(read_embedded buildFlavor || true)"
-  EMB_VERSION="$(read_embedded releaseVersion || true)"
-fi
+EMB_NAME="$(read_embedded applicationShortName || true)"
+EMB_FLAVOR="$(read_embedded buildFlavor || true)"
+EMB_VERSION="$(read_embedded releaseVersion || true)"
+EMB_ID="$(read_embedded applicationId || true)"
+EMB_FULL="$(read_embedded applicationFullName || true)"
 
 # ---- variant / paths ------------------------------------------------------
 VARIANT_SRC="--variant"
@@ -215,11 +215,38 @@ if [ -z "$VARIANT" ]; then
   fi
 fi
 VARIANT="$(printf '%s' "$VARIANT" | tr '[:upper:]' '[:lower:]' | tr -c 'a-z0-9._-' '-' | sed 's/-*$//')"
-if [ -z "$PREFIX" ]; then
-  PREFIX=/opt
+# ---- where the installer will put it ---------------------------------------
+# The TAKX installer sets both folders itself, over -dir and the varfile: the folder this product is
+# registered in, else /opt/NAME, and /usr/local/NAME for data. (The TAKX_* variables are for the test.)
+OPT="${TAKX_OPT:-/opt}"
+DATA_BASE="${TAKX_DATA_BASE:-/usr/local}"
+REGISTRY="${TAKX_REGISTRY:-/etc/.java/.systemPrefs/com/install4j/installations/prefs.xml}"
+[ -n "$EMB_ID" ] && [ -n "$EMB_FULL" ] || die "cannot read the product's name from $INSTALLER, so cannot tell where it would install"
+
+registered_dir() {  # the folder this product is recorded as installed in, if it is still there
+  local d
+  d="$(sed -n "s/.*key=\"instdir$EMB_ID\" value=\"\([^\"]*\)\".*/\1/p" "$REGISTRY" 2>/dev/null | tail -n1)" || true
+  if [ -n "$d" ] && [ -d "$d/.install4j" ]; then printf '%s' "$d"; fi
+}
+EXISTING="$(registered_dir)"
+if [ -z "$EXISTING" ] && [ -d "$OPT/$EMB_FULL/.install4j" ]; then EXISTING="$OPT/$EMB_FULL"; fi
+TARGET="${EXISTING:-$OPT/$EMB_FULL}"
+TARGET_DATA="$DATA_BASE/$EMB_FULL"
+
+wrong() {
+  die "$1 $2 would be ignored: the TAKX installer chooses its own folder, here $3.
+Leave $1 out to accept that."
+}
+[ -z "$INSTALL_DIR" ] || [ "${INSTALL_DIR%/}" = "$TARGET" ] || wrong --dir "$INSTALL_DIR" "$TARGET"
+[ -z "$DATA_DIR" ] || [ "${DATA_DIR%/}" = "$TARGET_DATA" ] || wrong --data-dir "$DATA_DIR" "$TARGET_DATA"
+[ -z "$PREFIX" ] || [ "${PREFIX%/}" = "$(dirname "$TARGET")" ] || wrong --prefix "$PREFIX" "$TARGET"
+INSTALL_DIR="$TARGET"
+DATA_DIR="$TARGET_DATA"
+
+if [ -n "$EXISTING" ] && ! $UPGRADE && ! $DRY_RUN; then
+  die "$EMB_FULL is already installed in $EXISTING. Running the installer again replaces it.
+Pass --upgrade to do that, or remove it first: sudo $EXISTING/uninstall"
 fi
-[ -n "$INSTALL_DIR" ] || INSTALL_DIR="$PREFIX/$VARIANT"
-[ -n "$DATA_DIR" ]    || DATA_DIR="$PREFIX/$VARIANT-data"
 
 # ---- root (before Java, which may have to be installed) -------------------------
 # The installer itself aborts with "You must be logged in as root", so re-run
@@ -393,7 +420,7 @@ $KEEP_TEMP && ENVV+=(INSTALL4J_KEEP_TEMP=yes)
 info "installer : $INSTALLER"
 info "arch      : $ARCH  | java: ${JAVA17:-bundled JRE}"
 info "variant   : $VARIANT  (from $VARIANT_SRC${EMB_VERSION:+, version $EMB_VERSION})"
-info "install   : $INSTALL_DIR"
+info "install   : $INSTALL_DIR${EXISTING:+  (replaces the install there; needs --upgrade)}"
 info "data dir  : $DATA_DIR"
 info "symlinks  : ${SYMLINK_DIR:-none}"
 info "menu/desktop: $MENU / $DESKTOP_LINK"
@@ -406,22 +433,42 @@ if $DRY_RUN; then
   exit 0
 fi
 
+# An arm64 install has jre as a link to the system JDK. An installer writing into jre would write into
+# that JDK, so put the original runtime back first.
+relink=""
+if [ -L "$INSTALL_DIR/jre" ]; then
+  relink="$(readlink "$INSTALL_DIR/jre")"
+  rm "$INSTALL_DIR/jre"
+  if [ -d "$INSTALL_DIR/jre.x64" ]; then mv "$INSTALL_DIR/jre.x64" "$INSTALL_DIR/jre"; fi
+fi
+
 rc=0
 env "${ENVV[@]}" sh "$INSTALLER" "${ARGS[@]}" || rc=$?
 
 if [ $rc -eq 0 ]; then
+  # Go by the installer's own record of where it went.
+  actual="$(registered_dir)"
+  INSTALL_DIR="${actual:-$INSTALL_DIR}"
   info "done. Installed to $INSTALL_DIR"
-  # The installer ships an x64 runtime in jre/. On arm64 that cannot run, so point jre at the arm64 JDK 17.
-  if $IS_ARM && [ -d "$INSTALL_DIR/jre" ] && [ ! -L "$INSTALL_DIR/jre" ] && [ -f "$INSTALL_DIR/jre/bin/java" ] \
-     && [ "$(elf_arch "$INSTALL_DIR/jre/bin/java")" = x86_64 ]; then
-    info "replacing the x64 runtime in $INSTALL_DIR/jre with a link to $JAVA17"
-    if [ -e "$INSTALL_DIR/jre.x64" ]; then
-      echo "NOTE: $INSTALL_DIR/jre.x64 already exists; left $INSTALL_DIR/jre as it is. Replace it yourself:" >&2
-      echo "      rm -rf '$INSTALL_DIR/jre' && ln -s '$JAVA17' '$INSTALL_DIR/jre'" >&2
-    else
-      mv "$INSTALL_DIR/jre" "$INSTALL_DIR/jre.x64" && ln -s "$JAVA17" "$INSTALL_DIR/jre" \
-        || echo "WARNING: could not swap the runtime. Do it by hand: mv '$INSTALL_DIR/jre' '$INSTALL_DIR/jre.x64' && ln -s '$JAVA17' '$INSTALL_DIR/jre'" >&2
-    fi
+fi
+
+# The installer ships an x64 runtime in jre/. On arm64 that cannot run, so point jre at the arm64 JDK 17.
+# Also after a failed run, so an install that worked before still starts.
+link_to=""
+if $IS_ARM && [ -d "$INSTALL_DIR/jre" ] && [ ! -L "$INSTALL_DIR/jre" ] && [ -f "$INSTALL_DIR/jre/bin/java" ] \
+   && [ "$(elf_arch "$INSTALL_DIR/jre/bin/java")" = x86_64 ]; then
+  if [ $rc -eq 0 ]; then link_to="$JAVA17"; else link_to="$relink"; fi
+fi
+if [ -n "$link_to" ]; then
+  info "replacing the x64 runtime in $INSTALL_DIR/jre with a link to $link_to"
+  if [ -e "$INSTALL_DIR/jre.x64" ]; then
+    echo "NOTE: $INSTALL_DIR/jre.x64 already exists; left $INSTALL_DIR/jre as it is. Replace it yourself:" >&2
+    echo "      rm -rf '$INSTALL_DIR/jre' && ln -s '$link_to' '$INSTALL_DIR/jre'" >&2
+  else
+    mv "$INSTALL_DIR/jre" "$INSTALL_DIR/jre.x64" && ln -s "$link_to" "$INSTALL_DIR/jre" \
+      || echo "WARNING: could not swap the runtime. Do it by hand: mv '$INSTALL_DIR/jre' '$INSTALL_DIR/jre.x64' && ln -s '$link_to' '$INSTALL_DIR/jre'" >&2
   fi
+elif [ -n "$relink" ] && [ ! -e "$INSTALL_DIR/jre" ] && [ -d "$INSTALL_DIR" ]; then
+  ln -s "$relink" "$INSTALL_DIR/jre"
 fi
 exit $rc
