@@ -11,6 +11,7 @@ import org.slf4j.LoggerFactory;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.UUID;
 
 /** Adds the TAK server of an enrollment package. Passwords are never logged. */
@@ -20,6 +21,8 @@ class ServerSetup {
     private final ITakServerConnectionManager connections;
 
     private static final int RESTORE_TIMEOUT_MS = 120_000;
+    /* Kept with each connection: which package truststore it came from. */
+    private static final String MARK = "autoconfigTruststore";
 
     ServerSetup(ITakServerConnectionManager connections) {
         this.connections = connections;
@@ -38,12 +41,8 @@ class ServerSetup {
         switch (action) {
             case SKIP -> logger.warn("AUTOCONFIG no credentials, so '{}' was not added", server.name);
             case REUSE -> {
-                StreamingConnectionConfiguration saved = existing.getConnectionConfig();
-                if (!saved.isEnabled()) {
-                    // A copy: TAKX connects only if the new config differs from the one it holds.
-                    StreamingConnectionConfiguration enabled = new StreamingConnectionConfiguration((PreferencesNode) saved);
-                    enabled.setEnabled(true);
-                    connections.updateTakServerConnection(existing.getId(), enabled);
+                if (!existing.getConnectionConfig().isEnabled()) {
+                    setEnabled(existing, true);
                 }
                 String warning = ServerAction.reuseWarning(enrolled(existing), existing.getUri(), server.host, server.port);
                 if (warning == null) {
@@ -66,6 +65,41 @@ class ServerSetup {
                 report(server);
             }
         }
+        useOnly(server);
+    }
+
+    /* The same server under another address is switched off, but only once this one can connect. */
+    private void useOnly(ServerPackage server) {
+        ITakServerConnection chosen = connections.findConnectionByName(server.name);
+        if (chosen == null) {
+            return;
+        }
+        String mark = ServerAction.fingerprint(server.caBytes);
+        StreamingConnectionConfiguration config = chosen.getConnectionConfig();
+        if (!mark.equals(config.get(MARK, ""))) {
+            config.put(MARK, mark);
+            connections.updateTakServerConnection(chosen.getId(), config);    // saves it; nothing reconnects
+        }
+        if (!enrolled(chosen)) {
+            return;
+        }
+        for (ITakServerConnection other : List.copyOf(connections.getTakServerConnections(false))) {
+            StreamingConnectionConfiguration saved = other.getConnectionConfig();
+            if (ServerAction.isOtherAddress(other.getDisplayName(), saved.get(MARK, ""), saved.isEnabled(),
+                    server.name, mark)) {
+                setEnabled(other, false);
+                logger.info("AUTOCONFIG switched off '{}', the same server under another address",
+                        other.getDisplayName());
+            }
+        }
+    }
+
+    private void setEnabled(ITakServerConnection connection, boolean enabled) {
+        // A copy: TAKX acts only if the new config differs from the one it holds.
+        StreamingConnectionConfiguration copy =
+                new StreamingConnectionConfiguration((PreferencesNode) connection.getConnectionConfig());
+        copy.setEnabled(enabled);
+        connections.updateTakServerConnection(connection.getId(), copy);
     }
 
     private StreamingConnectionConfiguration configuration(UUID id, ServerPackage server, String user,
@@ -79,6 +113,7 @@ class ServerSetup {
         config.setUseAuthentication(true);
         config.setUsername(user);
         config.setPassword(password);
+        config.put(MARK, ServerAction.fingerprint(server.caBytes));
         return config;
     }
 

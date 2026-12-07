@@ -29,4 +29,9 @@ TAKX 5.8, Java 17, CIV first. TAK server connections are saved once per install
 - An install that already has the connection (by name) reuses it.
 
 ## Left to the builder
-Builder's call: other connections in the project are left as they are.
+Builder's call: how "the same server" is recognized.
+
+## Added after testing (approved)
+Naming one package switches off the other connections that came from a package with
+the same truststore (the same server under another address), only after the named one
+has a client certificate. Other connections are left as they are.

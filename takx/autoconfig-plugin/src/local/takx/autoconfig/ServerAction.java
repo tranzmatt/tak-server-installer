@@ -2,6 +2,9 @@ package local.takx.autoconfig;
 
 import java.io.IOException;
 import java.net.URI;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.HexFormat;
 import java.util.function.BooleanSupplier;
 
 /** What to do about the server connection. Needs no TAKX, so it can be tested. */
@@ -18,6 +21,18 @@ enum ServerAction {
 
     static boolean haveCredentials(String user, String password) {
         return user != null && !user.isBlank() && password != null && !password.isEmpty();
+    }
+
+    static String fingerprint(byte[] truststore) {
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(truststore));
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);    // every Java has SHA-256
+        }
+    }
+
+    static boolean isOtherAddress(String name, String mark, boolean enabled, String chosenName, String chosenMark) {
+        return enabled && !name.equals(chosenName) && chosenMark.equals(mark);
     }
 
     interface Step {

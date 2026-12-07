@@ -26,9 +26,11 @@ It asks for your TAK username and password. Add `-- <TAKX arguments>` to pass mo
   successful enrollment, press Enter at the username.
 - **An enrolled connection is left alone.** A changed password, truststore, address or port is not
   applied to it: remove the connection in TAKX first. The log warns when the address differs.
-- **Two packages with different names make two connections.** For example, one package for the
-  server's LAN address and one for its VPN address: naming the second adds it and enrolls again, and
-  the first stays enabled. Disable the one you are not using in TAKX.
+- **One server, two addresses.** With one package for the server's LAN address and one for its VPN
+  address, the one you name is switched on and the other off, once the named one has a certificate.
+  Each address enrolls once. "Same server" means the packages hold the same truststore, so two
+  different servers sharing a truststore would also switch each other off. Connections you added by
+  hand are not touched.
 - **The password** is passed in the environment. The launcher saves it nowhere, but your own
   processes can read it while TAKX runs, and TAKX may cache it in its own credential store.
 - **`--gpsd`** replaces whatever position source you picked in TAKX, for as long as it is given.

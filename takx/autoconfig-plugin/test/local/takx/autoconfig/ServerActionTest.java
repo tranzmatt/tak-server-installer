@@ -43,6 +43,15 @@ public class ServerActionTest {
             check("the failure is passed on", "boom".equals(e.getMessage()));
         }
         check("a half-made connection is removed", undone[0] == 1);
+        // One server reached two ways: same truststore, different names.
+        String lan = ServerAction.fingerprint(new byte[]{1, 2, 3});
+        check("same truststore, same fingerprint", lan.equals(ServerAction.fingerprint(new byte[]{1, 2, 3})));
+        check("other truststore, other fingerprint", !lan.equals(ServerAction.fingerprint(new byte[]{4})));
+        check("the other address is switched off", ServerAction.isOtherAddress("A (LAN)", lan, true, "A (VPN)", lan));
+        check("the chosen one stays on", !ServerAction.isOtherAddress("A (VPN)", lan, true, "A (VPN)", lan));
+        check("another server stays on", !ServerAction.isOtherAddress("B", "ffff", true, "A (VPN)", lan));
+        check("one added by hand stays on", !ServerAction.isOtherAddress("C", "", true, "A (VPN)", lan));
+        check("one already off is left", !ServerAction.isOtherAddress("A (LAN)", lan, false, "A (VPN)", lan));
         if (failures > 0) {
             System.out.println(failures + " FAILED");
             System.exit(1);
