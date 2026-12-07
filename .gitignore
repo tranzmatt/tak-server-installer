@@ -48,3 +48,6 @@ desktop.ini
 # Personal configuration
 config.local
 *.local
+
+# TAKX client certificates, account lists and connection packages
+takx/configs/
