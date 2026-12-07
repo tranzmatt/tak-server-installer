@@ -13,6 +13,19 @@ sudo rm -f /opt/TAKX-CIV/plugins/plugin.autoconfig-*.jar    # an older version, 
 sudo cp build/plugin.autoconfig-0.4.0.jar /opt/TAKX-CIV/plugins/
 ```
 
+## Make an enrollment package
+
+```bash
+./make-enrollment-package.sh --name "My server (LAN)" --address 192.168.1.10 \
+    --ca ../configs/truststore-MyCA-Intermediate.p12
+```
+
+Run it with no switches and it asks for each setting. The truststore is the one your TAK server
+made; the script creates no certificates, and refuses a `.p12` that holds a private key. The
+package goes into `../configs/` if that folder exists (`--out` names another place). It holds the
+truststore and its password but no username or client certificate, so one package serves every
+client. Keys, certificates and packages stay out of git: put them in `takx/configs/`.
+
 ## Start TAKX
 
 ```bash
@@ -47,5 +60,5 @@ Delete the jar from `plugins/`.
 ## Test
 
 ```bash
-./test.sh && ./test_launch.sh     # needs only a JDK, not TAKX
+./test.sh && ./test_launch.sh && ./test_package.sh    # a JDK, openssl and python3; no TAKX
 ```
