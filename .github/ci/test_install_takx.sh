@@ -82,6 +82,7 @@ check "a record of a removed install does not stop it" run --installer "$tmp/civ
 reset
 check "--dir elsewhere stops it" stops --installer "$tmp/civ.sh" --dir "$tmp/opt/mine"
 check "and says why" said "chooses its own folder"
+check "and how to choose one" said "--console"
 check "--data-dir elsewhere stops it" stops --installer "$tmp/civ.sh" --data-dir "$tmp/mine-data"
 check "--prefix elsewhere stops it" stops --installer "$tmp/civ.sh" --prefix "$tmp/srv"
 check "--dir that matches is accepted" run --installer "$tmp/civ.sh" --dir "$TAKX_OPT/TAKX"

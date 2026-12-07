@@ -235,7 +235,8 @@ TARGET_DATA="$DATA_BASE/$EMB_FULL"
 
 wrong() {
   die "$1 $2 would be ignored: the TAKX installer chooses its own folder, here $3.
-Leave $1 out to accept that."
+Leave $1 out to accept that. To pick the install folder yourself, run with --console, without $1,
+and type it when the installer asks (it asks only when this product is not installed yet)."
 }
 [ -z "$INSTALL_DIR" ] || [ "${INSTALL_DIR%/}" = "$TARGET" ] || wrong --dir "$INSTALL_DIR" "$TARGET"
 [ -z "$DATA_DIR" ] || [ "${DATA_DIR%/}" = "$TARGET_DATA" ] || wrong --data-dir "$DATA_DIR" "$TARGET_DATA"

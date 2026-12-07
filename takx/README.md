@@ -30,6 +30,8 @@ Run `./takx/install-takx.sh --help` for every option (paths, Java, mode, temp di
 
 If a product is already installed, a new run goes back into that folder, wherever it is, and replaces it. The script stops and says so; pass `--upgrade` to go ahead. `--dir`, `--data-dir` and `--prefix` cannot move an install: if they disagree with the table the script stops before changing anything.
 
+To install somewhere else, such as `/opt/TAKX-CIV`, remove any existing copy, run with `--console` and type the folder when the installer asks. Later runs with `--upgrade` go back to that folder. The data folder stays as in the table.
+
 ## Java 17
 
 On a system JDK (always on arm64, or with `--system-java`) the script finds a Java 17 itself, and **installs one with apt if there is none** (it needs root, which it already asks for with sudo; `--no-install-java` turns this off):
