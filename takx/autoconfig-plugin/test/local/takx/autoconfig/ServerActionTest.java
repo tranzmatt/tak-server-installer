@@ -31,6 +31,18 @@ public class ServerActionTest {
                 has(ServerAction.reuseWarning(true, saved, "192.0.2.99", 8089), "192.0.2.10:8089"));
         check("another port is said so",
                 has(ServerAction.reuseWarning(true, saved, "192.0.2.10", 8090), "192.0.2.10:8089"));
+        int[] undone = {0};
+        ServerAction.orUndo(() -> { }, () -> undone[0]++);
+        check("success is not undone", undone[0] == 0);
+        try {
+            ServerAction.orUndo(() -> {
+                throw new java.io.IOException("boom");
+            }, () -> undone[0]++);
+            check("the failure is passed on", false);
+        } catch (java.io.IOException e) {
+            check("the failure is passed on", "boom".equals(e.getMessage()));
+        }
+        check("a half-made connection is removed", undone[0] == 1);
         if (failures > 0) {
             System.out.println(failures + " FAILED");
             System.exit(1);

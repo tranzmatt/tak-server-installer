@@ -53,12 +53,15 @@ class ServerSetup {
                 }
             }
             case ADD, UPDATE -> {
-                StreamingConnectionConfiguration config = configuration(
-                        existing == null ? UUID.randomUUID() : existing.getId(), server, user, password);
                 if (action == ServerAction.ADD) {
-                    connections.addTakServerConnection(config);
+                    UUID id = UUID.randomUUID();
+                    // A new configuration writes itself into the project as it is built, so take it out on failure.
+                    ServerAction.orUndo(
+                            () -> connections.addTakServerConnection(configuration(id, server, user, password)),
+                            () -> forget(id));
                 } else {
-                    connections.updateTakServerConnection(existing.getId(), config);
+                    connections.updateTakServerConnection(existing.getId(),
+                            configuration(existing.getId(), server, user, password));
                 }
                 report(server);
             }
@@ -77,6 +80,12 @@ class ServerSetup {
         config.setUsername(user);
         config.setPassword(password);
         return config;
+    }
+
+    private void forget(UUID id) {
+        if (connections.findConnectionByUuid(id) == null) {
+            PreferenceEntry.COMMON_COMMO_TAK_SERVERS_NODE.node().removeChildNode(id.toString());
+        }
     }
 
     private boolean restored() {

@@ -1,5 +1,6 @@
 package local.takx.autoconfig;
 
+import java.io.IOException;
 import java.net.URI;
 import java.util.function.BooleanSupplier;
 
@@ -17,6 +18,19 @@ enum ServerAction {
 
     static boolean haveCredentials(String user, String password) {
         return user != null && !user.isBlank() && password != null && !password.isEmpty();
+    }
+
+    interface Step {
+        void run() throws IOException;
+    }
+
+    static void orUndo(Step step, Runnable undo) throws IOException {
+        try {
+            step.run();
+        } catch (IOException | RuntimeException e) {
+            undo.run();
+            throw e;
+        }
     }
 
     static boolean await(BooleanSupplier ready, long timeoutMs, long pollMs) throws InterruptedException {

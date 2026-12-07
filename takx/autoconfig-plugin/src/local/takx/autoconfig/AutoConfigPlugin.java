@@ -13,6 +13,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import javax.swing.Timer;
+import java.io.IOException;
 import java.nio.file.Path;
 
 /**
@@ -71,6 +72,8 @@ public class AutoConfigPlugin extends AAppPlugin {
         try {
             new ServerSetup(connections).apply(ServerPackage.read(Path.of(path)),
                     System.getenv("TAKX_AUTOCONFIG_USER"), System.getenv("TAKX_AUTOCONFIG_PASSWORD"));
+        } catch (IOException e) {
+            logger.error("AUTOCONFIG could not set up the server from '{}': {}", path, e.getMessage());
         } catch (Exception e) {
             logger.error("AUTOCONFIG could not set up the server from '{}'", path, e);
         }

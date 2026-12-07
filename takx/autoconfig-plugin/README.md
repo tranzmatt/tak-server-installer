@@ -7,6 +7,7 @@ Written for TAKX-CIV 5.8. Enrollment against a real server has not been verified
 
 ```bash
 ./build.sh                    # needs a JDK 17 and an installed TAKX-CIV
+sudo rm -f /opt/TAKX-CIV/plugins/plugin.autoconfig-*.jar    # an older version, if any
 sudo cp build/plugin.autoconfig-0.4.0.jar /opt/TAKX-CIV/plugins/
 ```
 
