@@ -22,12 +22,13 @@ It asks for your TAK username and password. Add `-- <TAKX arguments>` to pass mo
 
 - **The package** is a TAK certificate-enrollment data package (`.zip` with a `.pref` file and a
   truststore). To use another route to the server, name that route's package.
-- **Connections are saved per project.** Each new project enrolls again, and the server issues
-  another client certificate. For a project that is already set up, press Enter at the username.
+- **Server connections are saved once per install,** and every project shares them. After the first
+  successful enrollment, press Enter at the username.
 - **An enrolled connection is left alone.** A changed password, truststore, address or port is not
   applied to it: remove the connection in TAKX first. The log warns when the address differs.
-- **Two packages with different names make two connections.** Naming a second route's package in the
-  same project adds it and enrolls again, and the first stays enabled: disable it in TAKX.
+- **Two packages with different names make two connections.** For example, one package for the
+  server's LAN address and one for its VPN address: naming the second adds it and enrolls again, and
+  the first stays enabled. Disable the one you are not using in TAKX.
 - **The password** is passed in the environment. The launcher saves it nowhere, but your own
   processes can read it while TAKX runs, and TAKX may cache it in its own credential store.
 - **`--gpsd`** replaces whatever position source you picked in TAKX, for as long as it is given.

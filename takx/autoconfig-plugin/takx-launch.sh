@@ -8,7 +8,7 @@ Usage: $(basename "$0") [--takx DIR] [--server PACKAGE.zip] [--gpsd HOST[:PORT]]
 
   --takx DIR      TAKX install. Default: /opt/TAKX-CIV
   --server ZIP    TAK certificate enrollment package. Asks for your TAK username and
-                  password; press Enter at the username if this project is already set up.
+                  password; press Enter at the username if the server is already set up.
   --gpsd H[:P]    Take this device's position from that gpsd.
 USAGE
 }

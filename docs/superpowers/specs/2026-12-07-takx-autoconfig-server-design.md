@@ -12,8 +12,9 @@ setting up each GUI by hand.
   duplicate connection on every start.
 
 ## Constraints
-TAKX 5.8, Java 17, CIV first. Connections are saved per project, so each new
-project enrolls again and the server issues another client certificate.
+TAKX 5.8, Java 17, CIV first. TAK server connections are saved once per install
+(`ProgramProperties.xml`) and shared by all projects, so one enrollment is enough.
+(Corrected after testing: the design first said they were saved per project.)
 
 ## Approaches
 1. Startup plugin calling TAKX's own connection API (chosen: no GUI step).
@@ -25,7 +26,7 @@ project enrolls again and the server issues another client certificate.
   switching LAN/NetBird means naming the other zip.
 - The launcher passes username and password to TAKX in the environment and saves
   them nowhere itself. TAKX may cache them in its own credential store.
-- A project that already has the connection (by name) reuses it.
+- An install that already has the connection (by name) reuses it.
 
 ## Left to the builder
 Builder's call: other connections in the project are left as they are.
