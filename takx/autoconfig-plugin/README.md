@@ -3,7 +3,8 @@
 A TAKX plugin that points a client at your TAK server and gpsd at startup, without using the GUI.
 Written for TAKX-CIV 5.8, where enrollment, reconnecting after a restart and the gpsd position source
 have been checked against a real TAK server. Switching between two addresses of one server has only
-been checked against a test stand-in. TAKX-GOV and TAKX-MIL are untested.
+been checked against a test stand-in. On [Windows](#windows), only the gpsd position source has
+been tried. TAKX-GOV and TAKX-MIL are untested.
 
 ## Build and install
 
@@ -104,6 +105,34 @@ Look for `AUTOCONFIG` in the TAKX log. The plugin acts about 10 seconds after it
 | `no credentials, so 'name' was not added` | First start with this package: give your username and password. |
 | `'name' has no client certificate ...` | Enrollment failed. Check the username, password and that port 8446 is reachable. |
 | `TAKX_AUTOCONFIG_SERVER is not set` | Normal once you have enrolled. Saved connections are left as they are. |
+
+## Windows
+
+The gpsd position source works on Windows TAKX too, with the jar built on Linux. Server setup
+through the plugin has not been tried on Windows, and `takx-launch.sh` is for Linux only.
+
+1. Close TAKX.
+2. Copy `build/plugin.autoconfig-0.4.0.jar` into the `plugins` folder of the TAKX install, usually
+   `C:\Program Files\TAKX-CIV\plugins\`. This needs administrator rights.
+3. In PowerShell, save the gpsd address:
+
+   ```powershell
+   setx TAKX_AUTOCONFIG_GPSD 192.168.1.10:2947
+   ```
+
+4. Start TAKX from the Start menu. The plugin selects gpsd by itself. If there is still no position
+   after 30 seconds, sign out of Windows and back in so TAKX picks up the variable.
+
+If it does not work, search the TAKX log for `AUTOCONFIG` and see
+[Check that it worked](#check-that-it-worked). No `AUTOCONFIG` lines at all means the plugin did
+not load, so check the folder. To test that Windows can reach gpsd:
+
+```powershell
+Test-NetConnection 192.168.1.10 -Port 2947
+```
+
+To stop using gpsd, run `[Environment]::SetEnvironmentVariable('TAKX_AUTOCONFIG_GPSD', $null, 'User')`
+and restart TAKX.
 
 ## Remove
 
