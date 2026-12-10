@@ -51,8 +51,59 @@ It asks for your TAK username and password. Add `-- <TAKX arguments>` to pass mo
   processes can read it while TAKX runs, and TAKX may cache it in its own credential store.
 - **`--gpsd`** replaces whatever position source you picked in TAKX, for as long as it is given.
 
-Without the launcher, the plugin reads `TAKX_AUTOCONFIG_SERVER`, `TAKX_AUTOCONFIG_USER`,
-`TAKX_AUTOCONFIG_PASSWORD` and `TAKX_AUTOCONFIG_GPSD`. With none set it changes nothing.
+## Settings
+
+The plugin is configured only by environment variables, read when TAKX starts. The launcher sets
+them from its options, and starting `TAKXConsole` yourself works too. With none set, the plugin
+changes nothing.
+
+| Variable | Launcher | Value |
+|---|---|---|
+| `TAKX_AUTOCONFIG_GPSD` | `--gpsd` | `host` or `host:port` of gpsd. The port defaults to 2947. |
+| `TAKX_AUTOCONFIG_SERVER` | `--server` | Full path of an enrollment package. |
+| `TAKX_AUTOCONFIG_USER` | asks | Your TAK username. Needed only to enroll. |
+| `TAKX_AUTOCONFIG_PASSWORD` | asks | Your TAK password. Needed only to enroll. |
+
+### Set them once
+
+You need to enroll only once, because TAKX saves the server connection. The gpsd position source
+is different: it exists only while `TAKX_AUTOCONFIG_GPSD` is set. Start TAKX without it and TAKX
+falls back to "No Location", even if gpsd was selected last time.
+
+To use gpsd every time you start TAKX from a terminal, add this to `~/.bashrc`, then open a new
+terminal:
+
+```bash
+export TAKX_AUTOCONFIG_GPSD=192.168.1.10:2947
+```
+
+A desktop icon or menu entry does not read `~/.bashrc`. For those, add this line to
+`/etc/environment` (it applies to every user), then log out and back in:
+
+```
+TAKX_AUTOCONFIG_GPSD=192.168.1.10:2947
+```
+
+To stop using it, delete the line. For one terminal, `unset TAKX_AUTOCONFIG_GPSD`.
+
+You can set `TAKX_AUTOCONFIG_SERVER` the same way if you want one package's address switched on at
+every start. Do not save your password in either file.
+
+### Check that it worked
+
+Look for `AUTOCONFIG` in the TAKX log. The plugin acts about 10 seconds after it loads.
+
+| Log message | Meaning |
+|---|---|
+| `location source is now GPSd host:port` | gpsd is selected. |
+| `gpsd host:port has a fix` | Positions are arriving. |
+| `gpsd host:port fix lost: ...` | gpsd is unreachable, or has had no fix for 10 seconds. The plugin keeps trying. Check that gpsd has a receiver (`cgps` or `gpsmon`) and, from another machine, that it accepts network connections. |
+| `TAKX_AUTOCONFIG_GPSD is not set` | TAKX was started without the setting. |
+| `added 'name' at host:port and enrolled` | The server connection was added. |
+| `'name' is already set up` | The saved connection is being used. |
+| `no credentials, so 'name' was not added` | First start with this package: give your username and password. |
+| `'name' has no client certificate ...` | Enrollment failed. Check the username, password and that port 8446 is reachable. |
+| `TAKX_AUTOCONFIG_SERVER is not set` | Normal once you have enrolled. Saved connections are left as they are. |
 
 ## Remove
 
