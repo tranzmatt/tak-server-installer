@@ -1,6 +1,7 @@
 #!/bin/bash
 #==========================================================================
 # Give an existing TAK Server Docker install the newest PostgreSQL build, with a backup first and a way back.
+# This does NOT upgrade TAK Server itself (5.8 to 5.9). For that, use tak-docker-upgrade.sh.
 #
 # Why: the installer builds the TAK Server database image once, at install time. PostgreSQL minor releases (bug and
 # security fixes) reach new installs only. An install that already exists keeps the image it built earlier, and running the
@@ -225,7 +226,7 @@ main() {
             --yes|-y) ASSUME_YES=true ;;
             --force) FORCE=true ;;
             --container) CONTAINER="${2:-}"; shift ;;
-            -h|--help) sed -n 2,28p "$0"; return 0 ;;
+            -h|--help) sed -n 2,29p "$0"; return 0 ;;
             *) err "Unknown option: $1 (see --help)"; return 2 ;;
         esac
         shift
@@ -331,6 +332,7 @@ main() {
     if [ "$FORCE" != true ]; then
         if [ "$NEW_VER" = "$CUR_VER" ]; then
             log "Already up to date: the install runs ${CUR_VER} and a rebuilt image carries the same version. Nothing was changed."
+            echo "  This script updates PostgreSQL only. To move to a newer TAK Server, use tak-docker-upgrade.sh."
             echo "  PostgreSQL publishes new minor versions often; if you expected a newer one, the base image or repository"
             echo "  has not published it yet. Run this again later. (--force swaps anyway.)"
             $DOCKER rmi "$NEWTAG" > /dev/null 2>&1 || true

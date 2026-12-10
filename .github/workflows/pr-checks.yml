@@ -226,6 +226,16 @@ jobs:
           persist-credentials: false
       - run: bash .github/ci/test_docker_start.sh
 
+  # The script that moves a Docker install to a newer TAK Server: refusals before anything stops, and the old version back after a failure.
+  docker-upgrade:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - run: bash .github/ci/test_docker_upgrade.sh
+
   # The Docker install warns, and keeps going, on a machine with under 8 GB of RAM (ops #752).
   docker-ram-warning:
     runs-on: ubuntu-24.04
@@ -349,7 +359,7 @@ jobs:
   # One stable name to require in branch protection. A failed or cancelled job fails it.
   checks-ok:
     if: always()
-    needs: [static, release-hygiene, docker-ports, docker-enrollment, docker-unattended, docker-install-gate, docker-engine, docker-enable-enrollment, docker-server-names, db-pgdg-repo, pgdg-key, caddy-key, script-modes, docker-non-root, docker-update-db, ca-key-modes, docker-ram-warning, docker-zip-path, docker-stop, docker-start, docker-wal, tak-left-stopped, docker-set-aside, docker-app-dockerfile, workflow-pins, push-checks, install-rerun, ubuntu2404-postgis, takx-autoconfig, install-takx, distro-copies]
+    needs: [static, release-hygiene, docker-ports, docker-enrollment, docker-unattended, docker-install-gate, docker-engine, docker-enable-enrollment, docker-server-names, db-pgdg-repo, pgdg-key, caddy-key, script-modes, docker-non-root, docker-update-db, ca-key-modes, docker-ram-warning, docker-zip-path, docker-stop, docker-start, docker-upgrade, docker-wal, tak-left-stopped, docker-set-aside, docker-app-dockerfile, workflow-pins, push-checks, install-rerun, ubuntu2404-postgis, takx-autoconfig, install-takx, distro-copies]
     runs-on: ubuntu-24.04
     steps:
       - env:

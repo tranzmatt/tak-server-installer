@@ -546,7 +546,37 @@ Why not a plain `docker stop`? The TAK Server database image runs `tail -f /dev/
 
 If you did stop the install the plain way, nothing is broken: start it with `docker start` and PostgreSQL recovers by itself. `tak-docker-update-db.sh` stops the database cleanly on its own.
 
+### Upgrading TAK Server on a Docker install
+
+To move to a newer TAK Server (5.8 to 5.9, 5.9 to 5.10), download the new `takserver-docker-hardened-<version>.zip` from tak.gov, get the new scripts (`git pull`), and run this on the machine that runs TAK Server:
+
+```
+./docker/tak-docker-upgrade.sh --rehearse /path/to/takserver-docker-hardened-<version>.zip
+./docker/tak-docker-upgrade.sh /path/to/takserver-docker-hardened-<version>.zip
+```
+
+The first command is optional. It does the whole upgrade on a copy that cannot reach the network, then deletes the copy. TAK Server keeps running. The second command upgrades: it builds the new images while TAK Server runs, asks once, and then stops TAK Server for a few minutes.
+
+| | Kept |
+|---|---|
+| no option | everything: users, certificates, settings, plugins, messages, missions, data packages |
+| `--fresh` | users, certificates, settings and plugins. The database starts empty |
+
+Clients do not have to enroll again in either case. With `--fresh`, TAK Server also forgets which certificates were revoked; the script warns you if there are any.
+
+The new version works on a copy, so the old one is not changed. The script checks the row counts, the database schema, the certificate on each port and the admin sign-in on 8443. If a check fails, it starts the old version again. To go back later, run `./docker/tak-docker-upgrade.sh --rollback`; what came in after the upgrade is not in the old version.
+
+Read what it prints before you answer its question:
+
+- Files it will **not** copy: TAK's own scripts that you changed (for example memory settings in `setenv.sh`). Make those changes again in the new folder.
+- Plugins in `tak/lib`: they are copied, but they are made for one TAK Server version. Check that yours work with the new one.
+- The new folder: backup jobs or certificate renewals that use the old folder must use the new one. If you cannot write to the old install's folder (it was made with `sudo`), the new version goes in `~/tak-docker`.
+
+It does not work for Docker Compose installs or for new bundles of the standard (not hardened) kind, and it says so before it stops anything. You need no Java on the machine: it is inside the images.
+
 ### Database image and PostgreSQL updates
+
+This section is about PostgreSQL only. `tak-docker-update-db.sh` does not upgrade TAK Server itself (see the section above for that).
 
 PostgreSQL ships bug and security fixes as new minor versions (for example 15.20 and 18.7). The installer builds the TAK Server database image **once**, at install time, so a Docker install keeps the PostgreSQL version it was built with until you rebuild the image. Running the installer again does not help: it stops at the existing database container on purpose, because a re-run would delete the data.
 
